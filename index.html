@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CAD 相似度检索</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --primary:#6366f1;--primary-hover:#4f46e5;--primary-light:#eef2ff;
+  --accent:#0891b2;--accent-light:#ecfeff;
+  --success:#059669;--error:#dc2626;--warning:#d97706;
+  --bg:#f8fafc;--bg2:#f1f5f9;--bg3:#e2e8f0;
+  --card:#ffffff;--card-hover:#f8fafc;
+  --border:#e2e8f0;--border-light:#cbd5e1;
+  --text:#0f172a;--text2:#334155;--muted:#64748b;
+  --glass:rgba(255,255,255,.85);
+  --shadow:0 1px 3px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04);
+  --shadow-lg:0 4px 16px rgba(0,0,0,.08);
+  --radius:12px;--radius-sm:8px;--radius-xs:6px;
+}
+body{
+  font-family:'Inter','SF Pro Display',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  background:var(--bg);color:var(--text);min-height:100vh;
+  background-image:
+    radial-gradient(ellipse 80% 60% at 50% -20%,rgba(99,102,241,.06),transparent),
+    radial-gradient(ellipse 60% 40% at 80% 100%,rgba(6,182,212,.04),transparent);
+}
+
+/* ── Header ─────────────────────────────────── */
+.header{
+  background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--border);padding:14px 32px;
+  display:flex;align-items:center;justify-content:space-between;
+  position:sticky;top:0;z-index:100;
+}
+.header h1{font-size:20px;font-weight:700;letter-spacing:-.3px;display:flex;align-items:center;gap:10px}
+.header h1 .logo{
+  width:32px;height:32px;border-radius:8px;
+  background:linear-gradient(135deg,var(--primary),var(--accent));
+  display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:800;color:#fff;
+}
+.status{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.status-dot{width:8px;height:8px;border-radius:50%;background:var(--border);transition:all .3s;box-shadow:0 0 0 0 transparent}
+.status-dot.ok{background:var(--success);box-shadow:0 0 6px rgba(5,150,105,.4)}
+.status-dot.err{background:var(--error);box-shadow:0 0 6px rgba(220,38,38,.3)}
+.status-dot.busy{background:var(--warning);box-shadow:0 0 6px rgba(217,119,6,.3);animation:pulse 1s infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(.85)}}
+
+/* ── Tabs ───────────────────────────────────── */
+.tabs{
+  display:flex;gap:4px;padding:0 32px;background:var(--glass);
+  backdrop-filter:blur(12px);border-bottom:1px solid var(--border);
+}
+.tab{
+  padding:12px 22px;cursor:pointer;font-size:13px;font-weight:600;
+  color:var(--muted);border-bottom:2px solid transparent;transition:all .25s;
+  position:relative;letter-spacing:.2px;
+}
+.tab:hover{color:var(--text2)}
+.tab.active{color:var(--primary);border-bottom-color:var(--primary)}
+.tab.active::after{
+  content:'';position:absolute;bottom:-1px;left:20%;right:20%;height:2px;
+  background:var(--primary);border-radius:2px;filter:blur(2px);
+}
+
+/* ── Content ────────────────────────────────── */
+.content{max-width:1040px;margin:0 auto;padding:28px 32px}
+.panel{display:none;animation:fadeIn .35s ease}
+.panel.active{display:block}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+
+/* ── Cards ──────────────────────────────────── */
+.card{
+  background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
+  padding:24px;margin-bottom:20px;box-shadow:var(--shadow);
+  transition:all .2s;
+}
+.card:hover{box-shadow:var(--shadow-lg)}
+.card-title{font-size:15px;font-weight:700;margin-bottom:16px;display:flex;align-items:center;gap:8px}
+.card-title .icon{font-size:18px}
+
+/* ── Form elements ──────────────────────────── */
+.form-group{margin-bottom:16px}
+.form-group label{display:block;font-size:12px;font-weight:600;margin-bottom:6px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px}
+.form-row{display:flex;gap:12px;align-items:flex-end}
+.form-row .form-group{flex:1;margin-bottom:0}
+input[type=text],input[type=number],select{
+  width:100%;padding:10px 14px;border:1px solid var(--border);border-radius:var(--radius-sm);
+  font-size:13px;background:var(--card);color:var(--text);outline:none;transition:all .2s;
+  font-family:inherit;
+}
+input:focus,select:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(99,102,241,.12)}
+input::placeholder{color:var(--border-light)}
+select option{background:var(--card);color:var(--text)}
+
+.btn{
+  padding:10px 24px;border:none;border-radius:var(--radius-sm);font-size:13px;
+  font-weight:600;cursor:pointer;transition:all .2s;font-family:inherit;
+  display:inline-flex;align-items:center;gap:6px;letter-spacing:.2px;
+}
+.btn-primary{
+  background:var(--primary);color:#fff;
+  box-shadow:0 1px 3px rgba(99,102,241,.25);
+}
+.btn-primary:hover{background:var(--primary-hover);box-shadow:0 2px 8px rgba(99,102,241,.35)}
+.btn-primary:disabled{opacity:.4;cursor:not-allowed;transform:none;box-shadow:none}
+.btn-secondary{background:var(--bg2);color:var(--text2);border:1px solid var(--border)}
+.btn-secondary:hover{background:var(--bg3)}
+
+/* ── Drop zone ──────────────────────────────── */
+.drop-zone{
+  border:2px dashed var(--border);border-radius:var(--radius);padding:48px 24px;
+  text-align:center;cursor:pointer;transition:all .3s;background:var(--bg2);
+  position:relative;overflow:hidden;
+}
+.drop-zone::before{
+  content:'';position:absolute;inset:0;
+  background:linear-gradient(135deg,rgba(99,102,241,.02),rgba(6,182,212,.02));
+  transition:all .3s;pointer-events:none;
+}
+.drop-zone:hover,.drop-zone.dragover{border-color:var(--primary);background:var(--primary-light)}
+.drop-zone:hover::before,.drop-zone.dragover::before{background:linear-gradient(135deg,rgba(99,102,241,.06),rgba(6,182,212,.06))}
+.drop-zone .icon{font-size:40px;margin-bottom:10px;opacity:.5}
+.drop-zone .label{font-size:14px;font-weight:600;color:var(--text)}
+.drop-zone .hint{font-size:12px;color:var(--muted);margin-top:6px}
+.drop-zone .filename{
+  font-size:13px;font-weight:600;color:var(--accent);margin-top:10px;
+  background:rgba(8,145,178,.08);padding:4px 12px;border-radius:20px;display:inline-block;
+}
+.drop-zone input[type=file]{display:none}
+
+/* ── Log area ───────────────────────────────── */
+.log-area{
+  background:#1e293b;color:#e2e8f0;border:1px solid var(--border);border-radius:var(--radius-sm);
+  padding:14px 16px;font-family:'JetBrains Mono','Fira Code',Consolas,monospace;
+  font-size:12px;height:220px;overflow-y:auto;margin-top:12px;white-space:pre-wrap;
+  line-height:1.7;
+}
+.log-area .log-err{color:#fca5a5}
+
+/* ── Results table ──────────────────────────── */
+.results-table{width:100%;border-collapse:separate;border-spacing:0;margin-top:16px;font-size:13px}
+.results-table th{
+  text-align:left;padding:10px 14px;background:var(--bg2);color:var(--muted);
+  font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.6px;
+  border-bottom:1px solid var(--border);
+}
+.results-table th:first-child{border-radius:var(--radius-sm) 0 0 0}
+.results-table th:last-child{border-radius:0 var(--radius-sm) 0 0}
+.results-table td{padding:10px 14px;border-bottom:1px solid var(--border);vertical-align:middle}
+.results-table tbody tr{transition:background .15s}
+.results-table tbody tr:hover{background:var(--primary-light)}
+.results-table tbody tr.details-row:hover{background:transparent}
+
+.rank-badge{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:26px;height:26px;border-radius:50%;font-size:11px;font-weight:700;
+  background:var(--bg2);color:var(--muted);border:1px solid var(--border);
+}
+.rank-1{background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff;border:none}
+.rank-2{background:linear-gradient(135deg,#94a3b8,#64748b);color:#fff;border:none}
+.rank-3{background:linear-gradient(135deg,#b45309,#92400e);color:#fff;border:none}
+
+.score-wrap{display:flex;align-items:center;gap:10px;min-width:140px}
+.score-bar-bg{flex:1;height:6px;background:var(--bg2);border-radius:3px;overflow:hidden}
+.score-bar{height:100%;border-radius:3px;transition:width .6s ease}
+.score-good{background:linear-gradient(90deg,#10b981,#34d399)}
+.score-mid{background:linear-gradient(90deg,#f59e0b,#fbbf24)}
+.score-low{background:linear-gradient(90deg,#ef4444,#f87171)}
+.score-val{font-weight:700;font-size:14px;min-width:48px;text-align:right}
+.score-good-text{color:var(--success)}
+.score-mid-text{color:var(--warning)}
+.score-low-text{color:var(--error)}
+
+.cat-header td .cat-icon{margin-right:6px}
+
+.reasons{font-size:12px;color:var(--muted);line-height:1.5}
+.reasons span{
+  display:inline-block;background:var(--bg2);padding:2px 8px;border-radius:12px;
+  margin:2px 4px 2px 0;font-size:11px;color:var(--muted);
+}
+
+.details-row{display:none}
+.details-row.open{display:table-row}
+.details-content{
+  padding:16px 20px;background:var(--bg2);border-radius:var(--radius-sm);
+  margin:4px 0;border:1px solid var(--border);
+}
+.detail-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.detail-item{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:6px 12px;background:var(--card);border-radius:var(--radius-xs);
+  border:1px solid var(--border);font-size:12px;
+}
+.detail-label{color:var(--muted);font-weight:500}
+.detail-val{font-weight:700;color:var(--primary)}
+
+.expand-btn{
+  cursor:pointer;color:var(--primary);font-size:11px;font-weight:600;
+  border:1px solid var(--border);border-radius:var(--radius-xs);
+  background:var(--card);padding:4px 10px;transition:all .2s;
+}
+.expand-btn:hover{background:var(--primary);color:#fff;border-color:var(--primary)}
+
+/* ── Feature table (inspect) ────────────────── */
+.feature-table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;margin-top:16px}
+.feature-table th{
+  text-align:left;padding:8px 14px;background:var(--bg2);color:var(--muted);
+  font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.6px;
+  border-bottom:1px solid var(--border);
+}
+.feature-table td{padding:7px 14px;border-bottom:1px solid var(--border)}
+.feature-table tbody tr{transition:background .15s}
+.feature-table tbody tr:hover{background:var(--primary-light)}
+.feature-bar-cell{width:140px}
+.feature-bar-track{width:100%;height:8px;background:var(--bg2);border-radius:4px;overflow:hidden}
+.feature-bar{height:100%;border-radius:4px;background:linear-gradient(90deg,var(--primary),var(--accent));transition:width .5s ease}
+.cat-header td{
+  background:var(--bg2);font-weight:700;padding:10px 14px;color:var(--text2);
+  font-size:12px;text-transform:uppercase;letter-spacing:.8px;
+  border-top:2px solid var(--border);
+}
+.cat-header td .cat-icon{margin-right:6px}
+
+/* ── Metadata cards ─────────────────────────── */
+.meta-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:16px}
+.meta-card{
+  background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
+  padding:16px;transition:all .2s;
+}
+.meta-card:hover{border-color:var(--primary);box-shadow:var(--shadow-lg)}
+.meta-card h4{
+  font-size:11px;color:var(--primary);margin-bottom:10px;text-transform:uppercase;
+  letter-spacing:.8px;font-weight:700;
+}
+.meta-card .kv{display:flex;justify-content:space-between;font-size:12px;padding:3px 0;border-bottom:1px solid rgba(51,65,85,.3)}
+.meta-card .kv:last-child{border-bottom:none}
+.meta-card .kv .k{color:var(--muted)}
+.meta-card .kv .v{font-weight:700;color:var(--text2)}
+
+/* ── Loading spinner ────────────────────────── */
+.spinner{
+  display:inline-block;width:16px;height:16px;
+  border:2px solid var(--bg3);border-top-color:var(--primary);border-radius:50%;
+  animation:spin .6s linear infinite;vertical-align:middle;margin-right:6px;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── Toast ──────────────────────────────────── */
+.toast{
+  position:fixed;bottom:28px;right:28px;padding:14px 22px;border-radius:var(--radius-sm);
+  color:#fff;font-size:13px;font-weight:600;z-index:1000;
+  animation:toastIn .35s ease;max-width:400px;box-shadow:0 8px 24px rgba(0,0,0,.15);
+  display:flex;align-items:center;gap:8px;
+}
+.toast.ok{background:var(--success)}
+.toast.err{background:var(--error)}
+@keyframes toastIn{from{transform:translateY(20px) scale(.95);opacity:0}to{transform:translateY(0) scale(1);opacity:1}}
+
+/* ── Index list ─────────────────────────────── */
+.index-list{margin-top:16px;display:grid;gap:8px}
+.index-entry{
+  background:var(--card);border:1px solid var(--border);border-radius:var(--radius-sm);
+  padding:12px 16px;font-size:13px;display:flex;justify-content:space-between;
+  align-items:center;transition:all .15s;
+}
+.index-entry:hover{border-color:var(--border-light);box-shadow:var(--shadow)}
+.index-entry .path{color:var(--text);word-break:break-all;font-weight:500}
+.index-entry .stats{white-space:nowrap;margin-left:16px;font-weight:600;color:var(--muted);font-size:12px}
+.index-entry .stats span{background:var(--bg2);padding:2px 8px;border-radius:10px;margin-left:4px;font-size:11px}
+
+/* ── Empty state ────────────────────────────── */
+.empty{text-align:center;padding:40px 20px;color:var(--muted)}
+.empty .icon{font-size:48px;opacity:.3;margin-bottom:12px}
+.empty p{font-size:13px}
+
+/* ── Query info bar ─────────────────────────── */
+.query-info{
+  font-size:13px;color:var(--muted);margin-top:16px;margin-bottom:8px;
+  display:flex;align-items:center;gap:8px;
+}
+.query-info .tag{
+  background:var(--primary);color:#fff;padding:3px 10px;border-radius:12px;
+  font-size:11px;font-weight:600;
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>
+    <span class="logo">C</span>
+    CAD 相似度检索
+  </h1>
+  <div class="status">
+    <span class="status-dot" id="statusDot"></span>
+    <span id="statusText">连接中...</span>
+  </div>
+</div>
+
+<div class="tabs">
+  <div class="tab active" data-tab="index" onclick="switchTab('index')">&#9881; 建索引</div>
+  <div class="tab" data-tab="query" onclick="switchTab('query')">&#128269; 相似查询</div>
+  <div class="tab" data-tab="inspect" onclick="switchTab('inspect')">&#128202; 特征查看</div>
+</div>
+
+<div class="content">
+
+  <!-- ===== INDEX TAB ===== -->
+  <div class="panel active" id="panel-index">
+    <div class="card">
+      <div class="card-title"><span class="icon">&#128193;</span> 索引配置</div>
+      <div class="form-group">
+        <label>CAD 文件目录</label>
+        <input type="text" id="idxRoot" placeholder="C:\Users\admin\Desktop\cad-similarity-mvp\test_parts">
+      </div>
+      <div class="form-group">
+        <label>索引输出路径</label>
+        <input type="text" id="idxPath" placeholder="C:\Users\admin\Desktop\cad-similarity-mvp\cad_index.json">
+      </div>
+      <div class="form-row" style="margin-bottom:0">
+        <button class="btn btn-primary" id="btnBuild" onclick="buildIndex()">&#9889; 建索引</button>
+        <button class="btn btn-secondary" onclick="loadIndex()">&#128190; 加载已有索引</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span class="icon">&#128172;</span> 构建日志</div>
+      <div class="log-area" id="buildLog">等待操作...\n</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span class="icon">&#128230;</span> 已索引零件</div>
+      <div id="indexList" class="index-list">
+        <div class="empty"><div class="icon">&#128230;</div><p>暂无索引数据</p></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== QUERY TAB ===== -->
+  <div class="panel" id="panel-query">
+    <div class="card">
+      <div class="card-title"><span class="icon">&#128269;</span> 查询零件</div>
+      <div class="drop-zone" id="queryDrop" onclick="document.getElementById('queryFile').click()">
+        <div class="icon">&#128193;</div>
+        <div class="label">拖拽 STEP 文件到此处，或点击选择</div>
+        <div class="hint">支持 .step / .stp / .brep / .fcstd</div>
+        <input type="file" id="queryFile" accept=".step,.stp,.brep,.brp,.fcstd">
+      </div>
+      <div class="form-row" style="margin-top:16px">
+        <div class="form-group">
+          <label>返回数量</label>
+          <select id="topk">
+            <option value="5">Top 5</option>
+            <option value="10" selected>Top 10</option>
+            <option value="20">Top 20</option>
+            <option value="50">Top 50</option>
+          </select>
+        </div>
+        <div style="padding-bottom:0">
+          <button class="btn btn-primary" id="btnQuery" onclick="runQuery()">&#9889; 查询相似零件</button>
+        </div>
+      </div>
+    </div>
+    <div id="queryResults"></div>
+  </div>
+
+  <!-- ===== INSPECT TAB ===== -->
+  <div class="panel" id="panel-inspect">
+    <div class="card">
+      <div class="card-title"><span class="icon">&#128202;</span> 零件特征分析</div>
+      <div class="drop-zone" id="inspectDrop" onclick="document.getElementById('inspectFile').click()">
+        <div class="icon">&#128269;</div>
+        <div class="label">拖拽 STEP 文件到此处，或点击选择</div>
+        <div class="hint">支持 .step / .stp / .brep / .fcstd</div>
+        <input type="file" id="inspectFile" accept=".step,.stp,.brep,.brp,.fcstd">
+      </div>
+      <div style="margin-top:16px">
+        <button class="btn btn-primary" id="btnInspect" onclick="runInspect()">&#128200; 查看特征</button>
+      </div>
+    </div>
+    <div id="inspectResults"></div>
+  </div>
+
+</div>
+
+<script>
+const API = window.location.origin;
+
+// ── Toast ──────────────────────────────────────────────
+function toast(msg, type='ok') {
+  const d = document.createElement('div');
+  d.className = 'toast ' + type;
+  d.textContent = msg;
+  document.body.appendChild(d);
+  setTimeout(() => d.remove(), 3500);
+}
+
+// ── Status ─────────────────────────────────────────────
+async function checkStatus() {
+  const dot = document.getElementById('statusDot');
+  const txt = document.getElementById('statusText');
+  try {
+    const r = await fetch(API + '/api/status');
+    const d = await r.json();
+    dot.className = 'status-dot ' + (d.busy ? 'busy' : 'ok');
+    txt.textContent = d.busy ? '处理中...' : `已连接 · 索引 ${d.indexed_count} 个零件`;
+  } catch(e) {
+    dot.className = 'status-dot err';
+    txt.textContent = '未连接';
+  }
+}
+setInterval(checkStatus, 5000);
+checkStatus();
+
+// ── Tabs ───────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + name));
+}
+
+// ── API call helper ────────────────────────────────────
+async function apiCall(path, body) {
+  const r = await fetch(API + path, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body),
+  });
+  return r.json();
+}
+
+async function apiUpload(path, file, extraFields={}) {
+  const fd = new FormData();
+  fd.append('file', file);
+  for (const [k,v] of Object.entries(extraFields)) fd.append(k, v);
+  const r = await fetch(API + path, {method: 'POST', body: fd});
+  return r.json();
+}
+
+// ── Drop zones ─────────────────────────────────────────
+function setupDropZone(id, inputId, onFile) {
+  const dz = document.getElementById(id);
+  const inp = document.getElementById(inputId);
+  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+  dz.addEventListener('drop', e => {
+    e.preventDefault(); dz.classList.remove('dragover');
+    if (e.dataTransfer.files.length) onFile(e.dataTransfer.files[0]);
+  });
+  inp.addEventListener('change', () => { if (inp.files.length) onFile(inp.files[0]); });
+}
+
+let queryFile = null;
+let inspectFile = null;
+
+setupDropZone('queryDrop', 'queryFile', f => {
+  queryFile = f;
+  document.querySelector('#queryDrop .filename')?.remove();
+  const d = document.createElement('div');
+  d.className = 'filename';
+  d.textContent = f.name;
+  document.getElementById('queryDrop').appendChild(d);
+});
+
+setupDropZone('inspectDrop', 'inspectFile', f => {
+  inspectFile = f;
+  document.querySelector('#inspectDrop .filename')?.remove();
+  const d = document.createElement('div');
+  d.className = 'filename';
+  d.textContent = f.name;
+  document.getElementById('inspectDrop').appendChild(d);
+});
+
+// ── Index Tab ──────────────────────────────────────────
+function log(msg, isErr=false) {
+  const el = document.getElementById('buildLog');
+  const span = document.createElement('span');
+  if (isErr) span.className = 'log-err';
+  span.textContent = msg + '\n';
+  el.appendChild(span);
+  el.scrollTop = el.scrollHeight;
+}
+
+async function buildIndex() {
+  const root = document.getElementById('idxRoot').value.trim();
+  const idxPath = document.getElementById('idxPath').value.trim();
+  if (!root) { toast('请输入目录路径', 'err'); return; }
+
+  const btn = document.getElementById('btnBuild');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>建索引中...';
+  document.getElementById('buildLog').textContent = '';
+
+  log('[INFO] 开始建索引...');
+  log('[INFO] 目录: ' + root);
+
+  try {
+    const d = await apiCall('/api/index', {root, index_path: idxPath || undefined});
+    if (d.error) {
+      log('[ERROR] ' + d.error, true);
+      toast('建索引失败: ' + d.error, 'err');
+    } else {
+      log('[OK] 完成! 共 ' + d.count + ' 个零件, 耗时 ' + d.elapsed_sec + 's');
+      if (d.failed && d.failed.length) {
+        log('[WARN] 失败 ' + d.failed.length + ' 个:', true);
+        d.failed.forEach(f => log('  ' + f.file + ': ' + f.error, true));
+      }
+      toast('索引建好: ' + d.count + ' 个零件', 'ok');
+      refreshIndexList();
+    }
+  } catch(e) {
+    log('[ERROR] 请求失败: ' + e.message, true);
+    toast('请求失败', 'err');
+  }
+  btn.disabled = false;
+  btn.innerHTML = '&#9889; 建索引';
+}
+
+async function loadIndex() {
+  const idxPath = document.getElementById('idxPath').value.trim();
+  if (!idxPath) { toast('请输入索引文件路径', 'err'); return; }
+  try {
+    const d = await apiCall('/api/index/load', {index_path: idxPath});
+    if (d.error) { toast(d.error, 'err'); return; }
+    toast('已加载 ' + d.count + ' 个零件', 'ok');
+    refreshIndexList();
+  } catch(e) { toast('加载失败', 'err'); }
+}
+
+async function refreshIndexList() {
+  try {
+    const r = await fetch(API + '/api/index/list');
+    const d = await r.json();
+    const el = document.getElementById('indexList');
+    if (!d.count) {
+      el.innerHTML = '<div class="empty"><div class="icon">&#128230;</div><p>暂无索引数据</p></div>';
+      return;
+    }
+    el.innerHTML = d.entries.map(e => {
+      const name = e.file.split(/[\\/]/).pop();
+      const cnt = e.counts || {};
+      return `<div class="index-entry">
+        <span class="path" title="${e.file}">${name}</span>
+        <span class="stats">
+          Vol <span>${fmtNum(e.volume)}</span>
+          Area <span>${fmtNum(e.area)}</span>
+          F <span>${cnt.faces||0}</span>
+          E <span>${cnt.edges||0}</span>
+        </span>
+      </div>`;
+    }).join('');
+  } catch(e) {}
+}
+
+function fmtNum(n) {
+  if (n >= 1e6) return (n/1e6).toFixed(1) + 'M';
+  if (n >= 1e3) return (n/1e3).toFixed(1) + 'K';
+  return Number(n).toFixed(1);
+}
+
+// ── Query Tab ──────────────────────────────────────────
+async function runQuery() {
+  if (!queryFile) { toast('请先上传 STEP 文件', 'err'); return; }
+  const topk = document.getElementById('topk').value;
+  const btn = document.getElementById('btnQuery');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>查询中...';
+
+  try {
+    const d = await apiUpload('/api/query', queryFile, {topk});
+    if (d.error) { toast(d.error, 'err'); }
+    else { renderQueryResults(d); }
+  } catch(e) { toast('查询失败: ' + e.message, 'err'); }
+  btn.disabled = false;
+  btn.innerHTML = '&#9889; 查询相似零件';
+}
+
+function renderQueryResults(data) {
+  const el = document.getElementById('queryResults');
+  if (!data.results.length) {
+    el.innerHTML = '<div class="card"><div class="empty"><div class="icon">&#128533;</div><p>无结果</p></div></div>';
+    return;
+  }
+  let html = `<div class="card"><div class="query-info">查询: <strong>${data.query}</strong> <span class="tag">Top-${data.topk}</span></div>`;
+  html += '<table class="results-table"><thead><tr><th>#</th><th>文件</th><th>相似度</th><th>余弦</th><th>原因</th><th></th></tr></thead><tbody>';
+
+  data.results.forEach((r, i) => {
+    const name = r.file.split(/[\\/]/).pop();
+    const score = Math.min(Math.max(r.score, 0), 1);
+    const pct = (score * 100).toFixed(1);
+    const cosPct = (Math.min(r.base_cosine, 1) * 100).toFixed(1);
+    const barCls = score > 0.8 ? 'score-good' : score > 0.5 ? 'score-mid' : 'score-low';
+    const textCls = score > 0.8 ? 'score-good-text' : score > 0.5 ? 'score-mid-text' : 'score-low-text';
+    const barW = Math.max(score * 100, 2);
+    const rankCls = i < 3 ? ` rank-${i+1}` : '';
+    const reasons = (r.reasons || []).map(x => `<span>${x}</span>`).join('');
+
+    html += `<tr>
+      <td><span class="rank-badge${rankCls}">${i+1}</span></td>
+      <td title="${r.file}" style="font-weight:500">${name}</td>
+      <td><div class="score-wrap"><div class="score-bar-bg"><div class="score-bar ${barCls}" style="width:${barW}%"></div></div><span class="score-val ${textCls}">${pct}%</span></div></td>
+      <td style="color:var(--muted)">${cosPct}%</td>
+      <td><div class="reasons">${reasons}</div></td>
+      <td><button class="expand-btn" onclick="toggleDetail(${i})">详情</button></td>
+    </tr>`;
+
+    const sd = r.score_details || {};
+    html += `<tr class="details-row" id="detail-${i}"><td colspan="6"><div class="details-content">
+      <div class="detail-grid">
+        ${detailItem('向量得分', sd.vector_score)}
+        ${detailItem('余弦相似度', sd.base_cosine)}
+        ${detailItem('尺寸奖励', sd.size_bonus)}
+        ${detailItem('孔特征奖励', sd.hole_bonus)}
+        ${detailItem('重复圆柱奖励', sd.repeat_bonus)}
+        ${detailItem('类型调整', sd.type_adjust)}
+        ${detailItem('面类型惩罚', sd.face_penalty)}
+        ${detailItem('复杂度惩罚', sd.complexity_penalty)}
+        ${detailItem('比例惩罚', sd.aspect_penalty)}
+        ${detailItem('质心偏移惩罚', sd.com_penalty)}
+        ${detailItem('惯性矩惩罚', sd.inertia_penalty)}
+        ${detailItem('最终得分', sd.final_score)}
+      </div>
+    </div></td></tr>`;
+  });
+
+  html += '</tbody></table></div>';
+  el.innerHTML = html;
+}
+
+function detailItem(label, val) {
+  return `<div class="detail-item"><span class="detail-label">${label}</span><span class="detail-val">${val ?? '-'}</span></div>`;
+}
+
+function toggleDetail(i) {
+  const row = document.getElementById('detail-' + i);
+  row.classList.toggle('open');
+}
+
+// ── Inspect Tab ────────────────────────────────────────
+async function runInspect() {
+  if (!inspectFile) { toast('请先上传 STEP 文件', 'err'); return; }
+  const btn = document.getElementById('btnInspect');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>分析中...';
+
+  try {
+    const d = await apiUpload('/api/inspect', inspectFile);
+    if (d.error) { toast(d.error, 'err'); }
+    else { renderInspect(d); }
+  } catch(e) { toast('分析失败: ' + e.message, 'err'); }
+  btn.disabled = false;
+  btn.innerHTML = '&#128200; 查看特征';
+}
+
+function renderInspect(data) {
+  const el = document.getElementById('inspectResults');
+  const fm = data.feature_map || {};
+  const meta = data.metadata || {};
+
+  const groups = [
+    {name: '包围盒', icon: '&#9634;', keys: ['bbox_l_abs','bbox_m_abs','bbox_s_abs','aspect_lm','aspect_ms','aspect_ls','diag_abs']},
+    {name: '体积/面积/紧凑度', icon: '&#9673;', keys: ['volume_norm','area_norm','compactness','surface_to_volume','face_density','edge_density']},
+    {name: '拓扑计数', icon: '&#10070;', keys: ['num_solids_norm','num_shells_norm','num_faces_norm','num_edges_norm','num_vertices_norm']},
+    {name: '面类型比例', icon: '&#9650;', keys: ['face_plane_ratio','face_cylinder_ratio','face_cone_ratio','face_sphere_ratio','face_torus_ratio','face_bspline_ratio','face_other_ratio']},
+    {name: '边类型比例', icon: '&#8226;', keys: ['edge_line_ratio','edge_circle_ratio','edge_ellipse_ratio','edge_bspline_ratio','edge_other_ratio']},
+    {name: '孔/圆柱特征', icon: '&#9711;', keys: ['small_cylinder_face_ratio','through_hole_like_count_norm','blind_hole_like_count_norm','cyl_radius_mean_norm','cyl_radius_std_norm','repeated_cyl_radius_score']},
+    {name: '统计特征', icon: '&#8801;', keys: ['face_area_mean_norm','face_area_std_norm','edge_length_mean_norm','edge_length_std_norm','axis_aligned_planar_ratio']},
+    {name: '质心偏移', icon: '&#8853;', keys: ['com_offset_l','com_offset_m','com_offset_s','com_offset_norm']},
+    {name: '惯性矩主值', icon: '&#8857;', keys: ['inertia_l_norm','inertia_m_norm','inertia_s_norm']},
+  ];
+
+  let html = '<div class="card"><div class="card-title"><span class="icon">&#128202;</span> 特征向量</div>';
+  html += '<table class="feature-table"><thead><tr><th>特征名</th><th>值</th><th style="width:140px">可视化</th></tr></thead><tbody>';
+  for (const g of groups) {
+    html += `<tr class="cat-header"><td colspan="3"><span class="cat-icon">${g.icon}</span>${g.name}</td></tr>`;
+    for (const k of g.keys) {
+      const v = fm[k] ?? 0;
+      const pct = Math.min(v * 100, 100);
+      html += `<tr><td style="font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--text2)">${k}</td><td style="font-weight:600">${v}</td><td class="feature-bar-cell"><div class="feature-bar-track"><div class="feature-bar" style="width:${Math.max(pct,1)}%"></div></div></td></tr>`;
+    }
+  }
+  html += '</tbody></table></div>';
+
+  // Metadata
+  html += '<div class="card"><div class="card-title"><span class="icon">&#128203;</span> 元数据</div><div class="meta-grid">';
+
+  const bb = meta.bbox || {};
+  html += metaCard('包围盒', [
+    ['长', fmtNum(bb.l)], ['中', fmtNum(bb.m)], ['短', fmtNum(bb.s)], ['对角线', fmtNum(bb.diag)]
+  ]);
+  html += metaCard('几何属性', [
+    ['体积', fmtNum(meta.volume)], ['表面积', fmtNum(meta.area)], ['类型', meta.shape_family || '-']
+  ]);
+  const cnt = meta.counts || {};
+  html += metaCard('拓扑计数', [
+    ['实体', cnt.solids], ['壳', cnt.shells], ['面', cnt.faces], ['边', cnt.edges], ['顶点', cnt.vertices]
+  ]);
+  const fc = meta.face_counts || {};
+  html += metaCard('面类型分布', [
+    ['平面', fc.plane], ['圆柱', fc.cylinder], ['锥面', fc.cone], ['球面', fc.sphere], ['环面', fc.torus], ['B样条', fc.bspline], ['其他', fc.other]
+  ]);
+  const ec = meta.edge_counts || {};
+  html += metaCard('边类型分布', [
+    ['直线', ec.line], ['圆', ec.circle], ['椭圆', ec.ellipse], ['B样条', ec.bspline], ['其他', ec.other]
+  ]);
+  const hole = meta.hole_like || {};
+  html += metaCard('孔特征', [
+    ['通孔类', hole.through], ['盲孔类', hole.blind]
+  ]);
+  const mp = meta.mass_properties || {};
+  html += metaCard('质心偏移', [
+    ['长轴偏移', mp.com_offset_l], ['中轴偏移', mp.com_offset_m], ['短轴偏移', mp.com_offset_s], ['总偏移', mp.com_offset_norm],
+    ['原始XYZ', (mp.com_xyz_raw||[]).join(', ')]
+  ]);
+  html += metaCard('惯性矩', [
+    ['主值1(大)', mp.inertia_l_norm], ['主值2(中)', mp.inertia_m_norm], ['主值3(小)', mp.inertia_s_norm],
+    ['原始主值', (mp.inertia_principal_raw||[]).map(v=>v.toExponential(2)).join(', ')]
+  ]);
+  html += '</div></div>';
+
+  el.innerHTML = html;
+}
+
+function metaCard(title, kvs) {
+  const items = kvs.filter(([k,v]) => v !== undefined && v !== null)
+    .map(([k,v]) => `<div class="kv"><span class="k">${k}</span><span class="v">${v}</span></div>`).join('');
+  return `<div class="meta-card"><h4>${title}</h4>${items}</div>`;
+}
+
+// ── Init ───────────────────────────────────────────────
+refreshIndexList();
+</script>
+</body>
+</html>

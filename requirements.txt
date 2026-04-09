@@ -1,0 +1,6 @@
+# Optional Python dependencies for better feature extraction and retrieval speed.
+# FreeCAD itself is NOT installed from this file. Use your OS package manager or
+# the official FreeCAD distribution, then run these packages in the same Python environment.
+
+numpy>=1.24,<3
+faiss-cpu>=1.7,<2
